@@ -44,7 +44,7 @@
             ".validate": "newData.isString() && newData.val().matches(/^(classic|multicolor|rainbow|criticalRainbow|orange|sequence)$/)"
           },
           "playersCount": { ".validate": "newData.isNumber() && newData.val() >= 2 && newData.val() <= 5" },
-          "seed": { ".validate": "newData.isString() && newData.val().length <= 500" },
+          "seed": { ".validate": "newData.isString() && (newData.val().length <= 500 || newData.val() === data.val())" },
           "gameMode": { ".validate": "newData.isString() && newData.val().matches(/^(network|pass_and_play)$/)" },
           "hintsLevel": { ".validate": "newData.isString() && newData.val().matches(/^(all|direct|none)$/)" },
           "botsWait": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 60000" },
@@ -61,7 +61,7 @@
           "$index": {
             ".validate": "$index.matches(/^[0-4]$/) && newData.hasChildren(['id', 'name'])",
             "id": { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,64}$/)" },
-            "name": { ".validate": "newData.isString() && newData.val().length <= 200" },
+            "name": { ".validate": "newData.isString() && (newData.val().length <= 200 || newData.val() === data.val())" },
             "index": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4" },
             "bot": { ".validate": "newData.isBoolean()" },
             "notified": { ".validate": "newData.isBoolean()" },

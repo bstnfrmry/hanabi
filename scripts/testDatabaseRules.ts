@@ -252,12 +252,20 @@ async function main() {
     value.tokens = { hints: 0, strikes: 5 };
     return (await seedGame(id, value)).ok && (await rest("PUT", `/games/${id}`, value)).ok;
   });
-  await check("game with an oversized message stored before the rules can be continued", async () => {
-    const id = "LongChat-0";
-    const messages = [{ id: "a", content: "x".repeat(90000), from: 0, turn: 0 }];
-    await seedGame(id, { ...cleanState(legacy), id, options: { ...legacy.options, id }, messages });
-    await db.updateGame(cheat(await db.loadGame(id)));
-    return (await stored(id)).turnsHistory.length === 9;
+  await check("game with oversized texts stored before the rules can be continued", async () => {
+    const id = "LongTexts-0";
+    const long = cleanState(legacy);
+    await seedGame(id, {
+      ...long,
+      id,
+      options: { ...legacy.options, id, seed: "s".repeat(600) },
+      players: long.players.map((player) => ({ ...player, name: "n".repeat(300) })),
+      messages: [{ id: "a", content: "x".repeat(90000), from: 0, turn: 0 }],
+    });
+    // Added directly: with another seed, the recorded turns may not be playable
+    const after = { ...(await stored(id)), synced: true };
+    await db.updateGame({ ...after, currentPlayer: 0 });
+    return (await stored(id)).currentPlayer === 0;
   });
   await check("ainabi: first write is already started, long reasoning", async () => {
     let g: any = newGame({ ...create({ playersCount: 4, seed: "demo-seed!", botsWait: 0 }).options, id: "AiGame-0" });
