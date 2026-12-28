@@ -1,10 +1,125 @@
 {
   "rules": {
-    ".read": true,
-    ".write": true,
+    // Everything that is not explicitly opened below is denied.
+    ".read": false,
+    ".write": false,
 
     "games": {
-      ".indexOn": ["createdAt"]
+      ".indexOn": ["createdAt"],
+
+      // The public games page queries this collection, so it has to stay readable: anyone can still list
+      // every game, private ones included (they are only filtered in the browser), by ordering on createdAt.
+      // This only refuses plain, shallow and otherwise ordered reads. A time limit on query.startAt is not
+      // possible here: number comparisons on query bounds are refused for whole numbers (seen on the emulator).
+      ".read": "query.orderByChild === 'createdAt'",
+
+      "$gameId": {
+        ".read": true,
+
+        // Applies to any write at or below a game, deletions included (".validate" is skipped for those):
+        // - the game must still have its mandatory fields afterwards, so it can't be removed or gutted
+        // - createdAt and options never change during the life of a game
+        // - a new game can only reuse the id of a game older than 30 days. Random ids do collide.
+        ".write": "$gameId.matches(/^[A-Za-z0-9_-]{1,64}$/) && newData.hasChildren(['id', 'status', 'createdAt', 'currentPlayer', 'actionsLeft', 'options', 'tokens']) && newData.child('options').hasChildren(['id', 'playersCount', 'seed']) && newData.child('tokens').hasChildren(['hints', 'strikes']) && ((data.exists() && newData.child('createdAt').val() === data.child('createdAt').val() && newData.child('options/seed').val() === data.child('options/seed').val() && newData.child('options/playersCount').val() === data.child('options/playersCount').val() && newData.child('options/variant').val() === data.child('options/variant').val() && newData.child('options/gameMode').val() === data.child('options/gameMode').val() && newData.child('options/private').val() === data.child('options/private').val() && newData.child('options/tutorial').val() === data.child('options/tutorial').val() && newData.child('options/allowRollback').val() === data.child('options/allowRollback').val() && newData.child('options/preventLoss').val() === data.child('options/preventLoss').val() && newData.child('options/hintsLevel').val() === data.child('options/hintsLevel').val() && newData.child('options/turnsHistory').val() === data.child('options/turnsHistory').val() && newData.child('options/botsWait').val() === data.child('options/botsWait').val() && newData.child('options/colorBlindMode').val() === data.child('options/colorBlindMode').val()) || ((!data.exists() || data.child('createdAt').val() < now - 2592000000) && newData.child('createdAt').val() > now - 86400000 && newData.child('createdAt').val() < now + 86400000))",
+
+        "id": { ".validate": "newData.val() === $gameId" },
+        "status": { ".validate": "newData.isString() && newData.val().matches(/^(lobby|ongoing|over)$/)" },
+        "createdAt": { ".validate": "newData.isNumber()" },
+        "startedAt": { ".validate": "newData.isNumber()" },
+        "endedAt": { ".validate": "newData.isNumber()" },
+        "synced": { ".validate": "newData.isBoolean()" },
+        "currentPlayer": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4" },
+        "actionsLeft": { ".validate": "newData.isNumber() && newData.val() >= -1000 && newData.val() <= 6" },
+        "nextGameId": { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,64}$/)" },
+
+        "tokens": {
+          "hints": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 8" },
+          "strikes": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000" },
+          "$other": { ".validate": false }
+        },
+
+        "options": {
+          "id": { ".validate": "newData.val() === $gameId" },
+          "variant": {
+            ".validate": "newData.isString() && newData.val().matches(/^(classic|multicolor|rainbow|criticalRainbow|orange|sequence)$/)"
+          },
+          "playersCount": { ".validate": "newData.isNumber() && newData.val() >= 2 && newData.val() <= 5" },
+          "seed": { ".validate": "newData.isString() && newData.val().length <= 500" },
+          "gameMode": { ".validate": "newData.isString() && newData.val().matches(/^(network|pass_and_play)$/)" },
+          "hintsLevel": { ".validate": "newData.isString() && newData.val().matches(/^(all|direct|none)$/)" },
+          "botsWait": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 60000" },
+          "allowRollback": { ".validate": "newData.isBoolean()" },
+          "preventLoss": { ".validate": "newData.isBoolean()" },
+          "private": { ".validate": "newData.isBoolean()" },
+          "turnsHistory": { ".validate": "newData.isBoolean()" },
+          "colorBlindMode": { ".validate": "newData.isBoolean()" },
+          "tutorial": { ".validate": "newData.isBoolean()" },
+          "$other": { ".validate": false }
+        },
+
+        "players": {
+          "$index": {
+            ".validate": "$index.matches(/^[0-4]$/) && newData.hasChildren(['id', 'name'])",
+            "id": { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,64}$/)" },
+            "name": { ".validate": "newData.isString() && newData.val().length <= 200" },
+            "index": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4" },
+            "bot": { ".validate": "newData.isBoolean()" },
+            "notified": { ".validate": "newData.isBoolean()" },
+            "reaction": { ".validate": "newData.isString() && newData.val().length <= 32" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "turnsHistory": {
+          "$turn": {
+            ".validate": "$turn.matches(/^[0-9]{1,3}$/) && newData.hasChildren(['action'])",
+            "action": {
+              ".validate": "newData.hasChildren(['action', 'from'])",
+              "action": { ".validate": "newData.isString() && newData.val().matches(/^(play|discard|hint)$/)" },
+              "from": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4" },
+              "to": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4" },
+              "cardIndex": { ".validate": "newData.isNumber() && newData.val() >= -10 && newData.val() <= 10" },
+              "type": { ".validate": "newData.isString() && newData.val().matches(/^(color|number)$/)" },
+              "value": {
+                ".validate": "(newData.isNumber() && newData.val() >= 1 && newData.val() <= 5) || (newData.isString() && newData.val().matches(/^(red|green|blue|white|yellow|multicolor|rainbow|orange)$/))"
+              },
+              "cardsIndex": {
+                "$card": {
+                  ".validate": "$card.matches(/^[0-4]$/) && newData.isNumber() && newData.val() >= 0 && newData.val() <= 4"
+                }
+              },
+              "$other": { ".validate": false }
+            },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "messages": {
+          "$message": {
+            ".validate": "$message.matches(/^[0-9]{1,3}$/) && newData.hasChildren(['id', 'content', 'from', 'turn'])",
+            "id": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            // Longer texts stored before these rules are accepted as long as they don't change: the app
+            // always saves the whole game, so refusing them would block that game.
+            "content": { ".validate": "newData.isString() && (newData.val().length <= 5000 || newData.val() === data.val())" },
+            "from": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4" },
+            "turn": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "reviewComments": {
+          "$comment": {
+            ".validate": "$comment.matches(/^[0-9]{1,3}$/) && newData.hasChildren(['playerId', 'afterTurnNumber'])",
+            "playerId": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "afterTurnNumber": { ".validate": "newData.isNumber() && newData.val() >= -1 && newData.val() <= 1000" },
+            // Large on purpose: AI scripts store their reasoning here (up to 11,000 characters seen).
+            "comment": { ".validate": "newData.isString() && (newData.val().length <= 30000 || newData.val() === data.val())" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "$other": { ".validate": false }
+      }
     }
   }
 }
